@@ -1,0 +1,40 @@
+import { TeamPreference } from "@shared/types";
+import { ApiKey, User, Team } from "@server/models";
+import { allow } from "./cancan";
+import {
+  and,
+  isCloudHosted,
+  isOwner,
+  isTeamModel,
+  isTeamMutable,
+} from "./utils";
+
+// TODO:  有一些带namespace, 有些通用的不用带, 为什么?
+allow(User, "createApiKey", Team, (actor, team) =>
+  and(
+    isTeamModel(actor, team),
+    isTeamMutable(actor),
+    !actor.isViewer,
+    !actor.isGuest,
+    !actor.isSuspended,
+    actor.isAdmin ||
+      !!team?.getPreference(TeamPreference.MembersCanCreateApiKey)
+  )
+);
+
+allow(User, "listApiKeys", Team, (actor, team) =>
+  and(
+    //
+    isCloudHosted(),
+    isTeamModel(actor, team),
+    actor.isAdmin
+  )
+);
+
+allow(User, ["read", "update", "delete"], ApiKey, (actor, apiKey) =>
+  and(
+    isOwner(actor, apiKey),
+    actor.isAdmin ||
+      !!actor.team?.getPreference(TeamPreference.MembersCanCreateApiKey)
+  )
+);

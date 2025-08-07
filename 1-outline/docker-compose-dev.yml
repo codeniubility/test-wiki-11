@@ -1,0 +1,16 @@
+version: '3'
+services:
+  redis-dev:
+    image: redis
+    ports:
+      - "127.0.0.1:6479:6379"
+    user: "redis:redis"
+  postgres-dev:
+    image: postgres
+    ports:
+      - "127.0.0.1:5533:5432"  # 修改这里：把内部端口改回5432
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: outline
+    user: "postgres:postgres"

@@ -1,0 +1,37 @@
+services:
+  postgres:
+    image: postgres:14-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 123456
+      POSTGRES_DB: ideaforge
+    volumes:
+      # Mount the Docker volume named 'ideaforge_postgres_data' to /var/lib/postgresql/data inside the container
+      # This persists PostgreSQL data even if the container is removed
+      - ideaforge_postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - ideaforge_redis_data:/data
+
+  minio:
+    image: minio/minio
+    ports:
+      - "9000:9000" # API port
+      - "9001:9001" # Console port
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - ideaforge_minio_data:/data
+    command: server --console-address ":9001" /data
+
+volumes:
+  ideaforge_postgres_data:
+  ideaforge_redis_data:
+  ideaforge_minio_data:

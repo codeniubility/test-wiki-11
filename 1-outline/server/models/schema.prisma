@@ -1,0 +1,409 @@
+// 用户角色枚举
+enum UserRole {
+    ADMIN
+    MEMBER
+    VIEWER
+    GUEST
+}
+
+// 用户标记枚举
+enum UserFlag {
+    DESKTOP
+    DESKTOP_WEB
+    MOBILE_WEB
+}
+
+model Document {
+    id         String    @id @default(uuid())
+    createdAt  DateTime  @default(now())
+    updatedAt  DateTime  @updatedAt
+    archivedAt DateTime?
+    deletedAt  DateTime?
+
+    urlId           String    @unique @db.VarChar(10)
+    title           String    @db.VarChar(255)
+    summary         String?   @db.VarChar(255)
+    previousTitles  String[]
+    version         Int?      @db.SmallInt
+    template        Boolean   @default(false)
+    fullWidth       Boolean   @default(false)
+    insightsEnabled Boolean?
+    editorVersion   String?   @db.VarChar(255)
+    icon            String?   @db.VarChar(50)
+    color           String?
+    text            String?   @db.Text
+    content         Json?
+    state           Bytes?
+    isWelcome       Boolean   @default(false)
+    revisionCount   Int       @default(0)
+    publishedAt     DateTime?
+    collaboratorIds String[]  @db.Uuid
+    sourceMetadata  Json?
+
+    // Foreign Keys  
+    importId         String? @db.Uuid
+    apiImportId      String? @db.Uuid
+    parentDocumentId String? @db.Uuid
+    lastModifiedById String  @db.Uuid
+    createdById      String  @db.Uuid
+    templateId       String? @db.Uuid
+    teamId           String  @db.Uuid
+    collectionId     String? @db.Uuid
+
+    // Relations  
+    import             FileOperation?    @relation(fields: [importId], references: [id])
+    apiImport          Import?           @relation(fields: [apiImportId], references: [id])
+    parentDocument     Document?         @relation("DocumentHierarchy", fields: [parentDocumentId], references: [id])
+    childDocuments     Document[]        @relation("DocumentHierarchy")
+    updatedBy          User              @relation("DocumentUpdatedBy", fields: [lastModifiedById], references: [id])
+    createdBy          User              @relation("DocumentCreatedBy", fields: [createdById], references: [id])
+    templateDocument   Document?         @relation("DocumentTemplate", fields: [templateId], references: [id])
+    templatedDocuments Document[]        @relation("DocumentTemplate")
+    team               Team              @relation(fields: [teamId], references: [id])
+    collection         Collection?       @relation(fields: [collectionId], references: [id])
+    users              User[]            @relation("DocumentUsers")
+    memberships        UserMembership[]
+    groupMemberships   GroupMembership[]
+    revisions          Revision[]
+    backlinks          Backlink[]
+    starred            Star[]
+    views              View[]
+    shares             Share[]
+
+    @@map("documents")
+}
+
+// 用户模型
+model User {
+    id                    String    @id @default(uuid())
+    email                 String?   @db.VarChar(255)
+    name                  String    @db.VarChar(255)
+    role                  UserRole  @default(MEMBER)
+    jwtSecret             String    @db.Text
+    lastActiveAt          DateTime?
+    lastActiveIp          String?   @db.Inet
+    lastSignedInAt        DateTime?
+    lastSignedInIp        String?   @db.Inet
+    lastSigninEmailSentAt DateTime?
+    suspendedAt           DateTime?
+    flags                 Json? // { [key in UserFlag]?: number }
+    preferences           Json? // UserPreferences
+    notificationSettings  Json // NotificationSettings
+    language              String?   @default("en_US")
+    timezone              String?
+    avatarUrl             String?   @db.VarChar(4096)
+    deletedAt             DateTime?
+
+    // 关系
+    team            Team                 @relation(fields: [teamId], references: [id])
+    teamId          String
+    suspendedBy     User?                @relation("UserSuspensions", fields: [suspendedById], references: [id])
+    suspendedById   String?
+    suspendedUsers  User[]               @relation("UserSuspensions")
+    invitedBy       User?                @relation("UserInvitations", fields: [invitedById], references: [id])
+    invitedById     String?
+    invitedUsers    User[]               @relation("UserInvitations")
+    authentications UserAuthentication[]
+
+    // 文档相关
+    createdDocuments Document[] @relation("CreatedDocuments")
+    updatedDocuments Document[] @relation("UpdatedDocuments")
+    collaboratingOn  Document[] @relation("DocumentCollaborators")
+
+    // 集合相关
+    createdCollections  Collection[]     @relation("CreatedCollections")
+    archivedCollections Collection[]     @relation("ArchivedCollections")
+    collections         Collection[]     @relation("CollectionUsers")
+    userMemberships     UserMembership[]
+    createdMemberships  UserMembership[] @relation("CreatedMemberships")
+
+    // 其他关系
+    views         View[]
+    pins          Pin[]
+    stars         Star[]
+    subscriptions Subscription[]
+    notifications Notification[]
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([email, teamId])
+    @@index([teamId])
+    @@map("users")
+}
+
+// 用户成员资格模型
+model UserMembership {
+    id           String               @id @default(uuid())
+    userId       String
+    collectionId String
+    permission   CollectionPermission
+    index        String?              @db.VarChar(256)
+    sourceId     String? // 如果这是子文档的成员资格，指向根文档的成员资格
+
+    // 关系
+    user        User             @relation(fields: [userId], references: [id])
+    collection  Collection       @relation(fields: [collectionId], references: [id])
+    createdBy   User             @relation("CreatedMemberships", fields: [createdById], references: [id])
+    createdById String
+    source      UserMembership?  @relation("MembershipHierarchy", fields: [sourceId], references: [id])
+    children    UserMembership[] @relation("MembershipHierarchy")
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@unique([userId, collectionId])
+    @@index([sourceId])
+    @@map("user_memberships")
+}
+
+// 认证提供商模型
+model AuthenticationProvider {
+    id              String               @id @default(uuid())
+    name            String               @unique
+    enabled         Boolean              @default(true)
+    teamId          String
+    team            Team                 @relation(fields: [teamId], references: [id])
+    authentications UserAuthentication[]
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    @@map("authentication_providers")
+}
+
+model Collection {
+    id                         String    @id @default(uuid())
+    urlId                      String    @unique @db.VarChar(10)
+    name                       String
+    description                String? // deprecated
+    content                    Json? // ProsemirrorData
+    icon                       String?   @db.VarChar(50)
+    color                      String? // hex color
+    index                      String?
+    permission                 String? // CollectionPermission enum
+    maintainerApprovalRequired Boolean   @default(false)
+    documentStructure          Json? // NavigationNode[]
+    sharing                    Boolean   @default(true)
+    sort                      Json        @default({ field: "title", direction: "asc" })
+    archivedAt                 DateTime?
+    createdAt                  DateTime  @default(now())
+    updatedAt                  DateTime  @updatedAt
+    deletedAt                  DateTime?
+
+    // Relations
+    documents        Document[]
+    memberships      UserMembership[]
+    groupMemberships GroupMembership[]
+    users            User[]            @relation("CollectionUsers")
+    groups           Group[]           @relation("CollectionGroups")
+    team             Team              @relation(fields: [teamId], references: [id])
+    teamId           String
+    createdBy        User              @relation("CreatedCollections", fields: [createdById], references: [id])
+    createdById      String
+    archivedBy       User?             @relation("ArchivedCollections", fields: [archivedById], references: [id])
+    archivedById     String?
+    import           FileOperation?    @relation(fields: [importId], references: [id])
+    importId         String?
+    apiImport        Import?           @relation(fields: [apiImportId], references: [id])
+    apiImportId      String?
+
+    @@map("collections")
+}
+
+// 相关的枚举定义
+enum CollectionPermission {
+    READ
+    WRITE
+    ADMIN
+}
+
+model Group {
+    id        String    @id @default(uuid())
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @updatedAt
+    deletedAt DateTime?
+
+    name       String  @db.VarChar(255)
+    externalId String?
+
+    // Foreign Keys  
+    teamId      String @db.Uuid
+    createdById String @db.Uuid
+
+    // Relations  
+    team             Team              @relation(fields: [teamId], references: [id])
+    createdBy        User              @relation(fields: [createdById], references: [id])
+    groupUsers       GroupUser[]
+    groupMemberships GroupMembership[]
+    users            User[]            @relation("GroupUsers")
+
+    @@unique([teamId, name])
+    @@map("groups")
+}
+
+model GroupUser {
+    id        String   @id @default(uuid())
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    // Foreign Keys  
+    userId      String @db.Uuid
+    groupId     String @db.Uuid
+    createdById String @db.Uuid
+
+    // Relations  
+    user      User  @relation(fields: [userId], references: [id])
+    group     Group @relation(fields: [groupId], references: [id])
+    createdBy User  @relation("GroupUserCreatedBy", fields: [createdById], references: [id])
+
+    @@unique([userId, groupId])
+    @@map("group_users")
+}
+
+model GroupMembership {
+    id        String    @id @default(uuid())
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @updatedAt
+    deletedAt DateTime?
+
+    permission CollectionPermission @default(READ)
+
+    // Foreign Keys  
+    groupId      String  @db.Uuid
+    collectionId String? @db.Uuid
+    documentId   String? @db.Uuid
+    createdById  String  @db.Uuid
+
+    // Relations  
+    group      Group       @relation(fields: [groupId], references: [id])
+    collection Collection? @relation(fields: [collectionId], references: [id])
+    document   Document?   @relation(fields: [documentId], references: [id])
+    createdBy  User        @relation(fields: [createdById], references: [id])
+
+    @@map("group_memberships")
+}
+
+model Team {
+    id                              String    @id @default(uuid())
+    name                            String    @db.VarChar(255)
+    subdomain                       String?   @unique
+    domain                          String?   @unique
+    defaultCollectionId             String?   @db.Uuid
+    avatarUrl                       String?   @db.VarChar(4096)
+    sharing                         Boolean   @default(true)
+    inviteRequired                  Boolean   @default(false)
+    signupQueryParams               Json?
+    guestSignin                     Boolean   @default(true)
+    documentEmbeds                  Boolean   @default(true)
+    memberCollectionCreate          Boolean   @default(true)
+    memberTeamCreate                Boolean   @default(true)
+    defaultUserRole                 UserRole  @default(MEMBER)
+    approximateTotalAttachmentsSize BigInt
+    preferences                     Json?
+    suspendedAt                     DateTime?
+    lastActiveAt                    DateTime?
+    previousSubdomains              String[]
+    createdAt                       DateTime  @default(now())
+    updatedAt                       DateTime  @updatedAt
+    deletedAt                       DateTime?
+
+    // Relations
+    collections             Collection[]
+    documents               Document[]
+    users                   User[]
+    authenticationProviders AuthenticationProvider[]
+    allowedDomains          TeamDomain[]
+
+    @@map("teams")
+}
+
+model TeamDomain {
+    id        String   @id @default(uuid())
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    name String @db.VarChar(255)
+
+    // Foreign Keys  
+    teamId      String  @db.Uuid
+    createdById String? @db.Uuid
+
+    // Relations  
+    team      Team  @relation(fields: [teamId], references: [id])
+    createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+    @@unique([teamId, name])
+    @@map("team_domains")
+}
+
+model Share {
+    id        String   @id @default(uuid())
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    published             Boolean   @default(false)
+    includeChildDocuments Boolean   @default(false)
+    revokedAt             DateTime?
+    lastAccessedAt        DateTime?
+    views                 Int       @default(0)
+    urlId                 String?   @unique
+    domain                String?   @unique @db.VarChar(255)
+    allowIndexing         Boolean   @default(true)
+
+    // Foreign Keys  
+    userId      String  @db.Uuid
+    teamId      String  @db.Uuid
+    documentId  String  @db.Uuid
+    revokedById String? @db.Uuid
+
+    // Relations  
+    user      User     @relation(fields: [userId], references: [id])
+    team      Team     @relation(fields: [teamId], references: [id])
+    document  Document @relation(fields: [documentId], references: [id])
+    revokedBy User?    @relation("ShareRevokedBy", fields: [revokedById], references: [id])
+
+    @@map("shares")
+}
+
+model Star {
+    id        String   @id @default(uuid())
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    index String? @db.VarChar(256)
+
+    // Foreign Keys  
+    userId       String  @db.Uuid
+    documentId   String? @db.Uuid
+    collectionId String? @db.Uuid
+
+    // Relations  
+    user       User        @relation(fields: [userId], references: [id])
+    document   Document?   @relation(fields: [documentId], references: [id])
+    collection Collection? @relation(fields: [collectionId], references: [id])
+
+    @@map("stars")
+}
+
+// 用户认证模型
+model UserAuthentication {
+    id                       String    @id @default(uuid())
+    userId                   String
+    authenticationProviderId String
+    providerId               String // 外部认证服务的用户ID
+    accessToken              String?   @db.Text
+    refreshToken             String?   @db.Text
+    scopes                   String[]
+    expiresAt                DateTime?
+    lastValidatedAt          DateTime?
+    createdAt                DateTime  @default(now())
+    updatedAt                DateTime  @updatedAt
+
+    user                   User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+    authenticationProvider AuthenticationProvider @relation(fields: [authenticationProviderId], references: [id])
+
+    @@unique([providerId, authenticationProviderId])
+    @@index([userId])
+    @@map("user_authentications")
+}

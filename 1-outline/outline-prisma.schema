@@ -1,0 +1,411 @@
+// This is a Prisma schema converted from Outline's Sequelize models  
+  
+generator client {  
+  provider = "prisma-client-js"  
+}  
+  
+datasource db {  
+  provider = "postgresql"  
+  url      = env("DATABASE_URL")  
+}  
+  
+model User {  
+  id                String    @id @default(uuid())  
+  email             String    @unique  
+  username          String?   @unique  
+  name              String?  
+  avatarUrl         String?  
+  isAdmin           Boolean   @default(false)  
+  isViewer          Boolean   @default(false)  
+  isSuspended       Boolean   @default(false)  
+  lastActiveAt      DateTime?  
+  lastActiveIp      String?  
+  lastSignedInAt    DateTime?  
+  lastSignedInIp    String?  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  deletedAt         DateTime?  
+  teamId            String  
+    
+  // Relations  
+  team              Team      @relation(fields: [teamId], references: [id])  
+  documents         Document[] @relation("DocumentCreator")  
+  updatedDocuments  Document[] @relation("DocumentUpdater")  
+  userMemberships   UserMembership[]  
+  groupUsers        GroupUser[]  
+  apiKeys           ApiKey[]  
+  shares            Share[]  
+  stars             Star[]  
+  views             View[]  
+  revisions         Revision[]  
+  notifications     Notification[]  
+  subscriptions     Subscription[]  
+  pins              Pin[]  
+  comments          Comment[]  
+  reactions         Reaction[]  
+}  
+  
+model Team {  
+  id                String    @id @default(uuid())  
+  name              String  
+  avatarUrl         String?  
+  slackId           String?  
+  googleId          String?  
+  url               String?  
+  domain            String?  
+  subdomain         String?   @unique  
+  defaultCollectionId String?  
+  memberCollectionCreate Boolean @default(true)  
+  documentEmbeds    Boolean   @default(true)  
+  guestSignin       Boolean   @default(true)  
+  sharing           Boolean   @default(true)  
+  inviteRequired    Boolean   @default(false)  
+  allowedDomains    String[]  @default([])  
+  preferences       Json?  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  deletedAt         DateTime?  
+  lastActiveAt      DateTime?  
+    
+  // Relations  
+  users             User[]  
+  collections       Collection[]  
+  documents         Document[]  
+  authenticationProviders AuthenticationProvider[]  
+  teamDomains       TeamDomain[]  
+  groups            Group[]  
+}  
+  
+model Document {  
+  id                String    @id @default(uuid())  
+  urlId             String    @unique  
+  title             String  
+  text              String    @db.Text  
+  content           Json?  
+  state             Bytes?  
+  summary           String  
+  previousTitles    String[]  
+  version           Int?  
+  template          Boolean   @default(false)  
+  fullWidth         Boolean   @default(false)  
+  insightsEnabled   Boolean  
+  editorVersion     String  
+  icon              String?  
+  color             String?  
+  isWelcome         Boolean   @default(false)  
+  revisionCount     Int       @default(0)  
+  publishedAt       DateTime?  
+  collaboratorIds   String[]  
+  archivedAt        DateTime?  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  deletedAt         DateTime?  
+  teamId            String  
+  collectionId      String?  
+  parentDocumentId  String?  
+  createdById       String  
+  lastModifiedById  String  
+    
+  // Relations  
+  team              Team      @relation(fields: [teamId], references: [id])  
+  collection        Collection? @relation(fields: [collectionId], references: [id])  
+  parentDocument    Document? @relation("DocumentToDocument", fields: [parentDocumentId], references: [id])  
+  childDocuments    Document[] @relation("DocumentToDocument")  
+  createdBy         User      @relation("DocumentCreator", fields: [createdById], references: [id])  
+  updatedBy         User      @relation("DocumentUpdater", fields: [lastModifiedById], references: [id])  
+  revisions         Revision[]  
+  views             View[]  
+  backlinks         Backlink[] @relation("DocumentBacklinks")  
+  documentLinks     Backlink[] @relation("DocumentLinks")  
+  userMemberships   UserMembership[]  
+  groupMemberships  GroupMembership[]  
+  stars             Star[]  
+  pins              Pin[]  
+  shares            Share[]  
+  comments          Comment[]  
+}  
+  
+model Collection {  
+  id                String    @id @default(uuid())  
+  name              String  
+  description       String?  
+  content           Json?  
+  icon              String?  
+  color             String?  
+  index             String?  
+  permission        String?  
+  documentStructure Json?  
+  sharing           Boolean   @default(false)  
+  sort              Json?  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  deletedAt         DateTime?  
+  archivedAt        DateTime?  
+  teamId            String  
+  createdById       String  
+    
+  // Relations  
+  team              Team      @relation(fields: [teamId], references: [id])  
+  documents         Document[]  
+  userMemberships   UserMembership[]  
+  groupMemberships  GroupMembership[]  
+}  
+  
+model Revision {  
+  id                String    @id @default(uuid())  
+  title             String  
+  text              String    @db.Text  
+  content           Json?  
+  state             Bytes?  
+  createdAt         DateTime  @default(now())  
+  documentId        String  
+  userId            String  
+    
+  // Relations  
+  document          Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)  
+  user              User      @relation(fields: [userId], references: [id])  
+}  
+  
+model View {  
+  id                String    @id @default(uuid())  
+  count             Int       @default(1)  
+  firstViewedAt     DateTime  @default(now())  
+  lastViewedAt      DateTime  @default(now())  
+  documentId        String  
+  userId            String  
+    
+  // Relations  
+  document          Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)  
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)  
+    
+  @@unique([documentId, userId])  
+}  
+  
+model UserMembership {  
+  id                String    @id @default(uuid())  
+  permission        String    @default("read_write")  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  userId            String  
+  documentId        String?  
+  collectionId      String?  
+    
+  // Relations  
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)  
+  document          Document? @relation(fields: [documentId], references: [id], onDelete: Cascade)  
+  collection        Collection? @relation(fields: [collectionId], references: [id], onDelete: Cascade)  
+    
+  @@unique([userId, documentId])  
+  @@unique([userId, collectionId])  
+}  
+  
+model Group {  
+  id                String    @id @default(uuid())  
+  name              String  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  teamId            String  
+    
+  // Relations  
+  team              Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)  
+  groupUsers        GroupUser[]  
+  groupMemberships  GroupMembership[]  
+}  
+  
+model GroupUser {  
+  id                String    @id @default(uuid())  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  userId            String  
+  groupId           String  
+    
+  // Relations  
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)  
+  group             Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)  
+    
+  @@unique([userId, groupId])  
+}  
+  
+model GroupMembership {  
+  id                String    @id @default(uuid())  
+  permission        String    @default("read_write")  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  groupId           String  
+  documentId        String?  
+  collectionId      String?  
+    
+  // Relations  
+  group             Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)  
+  document          Document? @relation(fields: [documentId], references: [id], onDelete: Cascade)  
+  collection        Collection? @relation(fields: [collectionId], references: [id], onDelete: Cascade)  
+    
+  @@unique([groupId, documentId])  
+  @@unique([groupId, collectionId])  
+}  
+  
+model Share {  
+  id                String    @id @default(uuid())  
+  urlId             String    @unique  
+  published         Boolean   @default(true)  
+  includeChildDocuments Boolean @default(false)  
+  revokedAt         DateTime?  
+  lastAccessedAt    DateTime?  
+  views             Int       @default(0)  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  documentId        String  
+  userId            String  
+  teamId            String  
+    
+  // Relations  
+  document          Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)  
+  user              User      @relation(fields: [userId], references: [id])  
+}  
+  
+model Star {  
+  id                String    @id @default(uuid())  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  userId            String  
+  documentId        String  
+    
+  // Relations  
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)  
+  document          Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)  
+    
+  @@unique([userId, documentId])  
+}  
+  
+model Pin {  
+  id                String    @id @default(uuid())  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  index             Int       @default(0)  
+  collectionId      String?  
+  documentId        String  
+  userId            String  
+    
+  // Relations  
+  collection        Collection? @relation(fields: [collectionId], references: [id], onDelete: Cascade)  
+  document          Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)  
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)  
+}  
+  
+model Backlink {  
+  id                String    @id @default(uuid())  
+  reverseDocumentId String  
+  documentId        String  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+    
+  // Relations  
+  document          Document  @relation("DocumentLinks", fields: [documentId], references: [id], onDelete: Cascade)  
+  reverseDocument   Document  @relation("DocumentBacklinks", fields: [reverseDocumentId], references: [id], onDelete: Cascade)  
+    
+  @@unique([reverseDocumentId, documentId])  
+}  
+  
+model AuthenticationProvider {  
+  id                String    @id @default(uuid())  
+  name              String  
+  providerId        String  
+  enabled           Boolean   @default(true)  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  teamId            String  
+    
+  // Relations  
+  team              Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)  
+    
+  @@unique([teamId, name])  
+}  
+  
+model TeamDomain {  
+  id                String    @id @default(uuid())  
+  name              String  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  teamId            String  
+    
+  // Relations  
+  team              Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)  
+    
+  @@unique([teamId, name])  
+}  
+  
+model ApiKey {  
+  id                String    @id @default(uuid())  
+  name              String  
+  secret            String    @unique  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  lastUsedAt        DateTime?  
+  userId            String  
+    
+  // Relations  
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)  
+}  
+  
+model Event {  
+  id                String    @id @default(uuid())  
+  name              String  
+  modelId           String?  
+  ip                String?  
+  authType          String?  
+  data              Json?  
+  changes           Json?  
+  createdAt         DateTime  @default(now())  
+}  
+  
+model Notification {  
+  id                String    @id @default(uuid())  
+  event             String  
+  viewedAt          DateTime?  
+  emailedAt         DateTime?  
+  createdAt         DateTime  @default(now())  
+  userId            String  
+  actorId           String?  
+  documentId        String?  
+    
+  // Relations  
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)  
+}  
+  
+model Comment {  
+  id                String    @id @default(uuid())  
+  data              Json  
+  createdAt         DateTime  @default(now())  
+  updatedAt         DateTime  @updatedAt  
+  documentId        String  
+  userId            String  
+    
+  // Relations  
+  document          Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)  
+  user              User      @relation(fields: [userId], references: [id])  
+}  
+  
+model Subscription {  
+  id                String    @id @default(uuid())  
+  event             String  
+  createdAt         DateTime  @default(now())  
+  userId            String  
+  documentId        String  
+    
+  // Relations  
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)  
+    
+  @@unique([userId, documentId, event])  
+}  
+  
+model Reaction {  
+  id                String    @id @default(uuid())  
+  emoji             String  
+  createdAt         DateTime  @default(now())  
+  userId            String  
+  documentId        String?  
+  commentId         String?  
+    
+  // Relations  
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)  
+}
